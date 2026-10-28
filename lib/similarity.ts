@@ -36,12 +36,13 @@ const containment = (a: string, b: string): number => {
   return [...smaller].filter(t => larger.has(t)).length / smaller.size;
 };
 
-// Artist-safe containment: ignores tokens ≤ 2 chars (articles, prepositions like
-// "du", "de", "la", "di") that cause false positives when shared across unrelated
-// artist names (e.g. "LA DÉMESURE DU PAS" vs "Hüsker Dü" both contain "du").
+// Artist-safe containment: ignores tokens ≤ 3 chars (articles/conjunctions like
+// "the", "and", "du", "de", "la", "di") that cause false positives when shared
+// across unrelated artist names (e.g. "The Breath" vs "The Phoenix Trio" both
+// contain "the", inflating the score to 0.5 via smaller-set containment).
 const artistContainment = (a: string, b: string): number => {
-  const ta = new Set(a.split(" ").filter(t => t.length > 2));
-  const tb = new Set(b.split(" ").filter(t => t.length > 2));
+  const ta = new Set(a.split(" ").filter(t => t.length > 3));
+  const tb = new Set(b.split(" ").filter(t => t.length > 3));
   if (ta.size === 0 || tb.size === 0) return 0;
   const [smaller, larger] = ta.size <= tb.size ? [ta, tb] : [tb, ta];
   return [...smaller].filter(t => larger.has(t)).length / smaller.size;

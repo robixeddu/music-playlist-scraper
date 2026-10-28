@@ -7,6 +7,8 @@ const tests: { artist: string; title: string; album?: string; expectId?: string;
   { artist: "PRINCE JAZZBO", title: "Meet Me In The 6th Street", album: "Black Heart Man - Bushay Collection 1974 – 1978", expectNull: true, label: "false positive fix" },
   { artist: "U ROY", title: "Dancehall Memories", album: "Tappa Records Showcase", expectNull: true, label: "false positive fix" },
   { artist: "THE MIGHTY SPARROW", title: "The Slave", album: "The Slave", expectNull: true, label: "false positive fix – Germs mismatch" },
+  { artist: "THE PHOENIX TRIO", title: "Harvest", album: "Tomorrow Is Today", expectNull: true, label: "false positive fix – The Breath mismatch" },
+  { artist: "WILLIAM HAYTER AND THE SMALL WORLD COLLECTIVE", title: "Lady Rachel", expectNull: true, label: "false positive fix – Mockingbirds mismatch" },
   { artist: "MASS OF MARY", title: "Gloria", album: "Mass Of Mary", expectNull: true, label: "false positive fix" },
   { artist: "DJ SPOOKY THAT SUBLIMINAL KID", title: "Not In Our Name Remix (featuring Saul Williams)", album: "Celestial Mechanix", label: "niche/electronic" },
 
