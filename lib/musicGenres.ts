@@ -9,7 +9,7 @@ const APPROVED_GENRES = new Set(
 export interface GenreResult {
   raw: string[];        // normalized source tags (top 3) — persisted as track.genresRaw
   normalized: string[]; // raw ∩ canonical genres — used for playlists and logs
-  source: "musicbrainz" | "discogs" | "none";
+  source: "discogs-track" | "discogs-artist" | "musicbrainz" | "none";
 }
 
 const MAX_GENRES = 3;
@@ -17,10 +17,10 @@ const MAX_GENRES = 3;
 // Discogs allows 60 requests/minute for authenticated clients.
 const DISCOGS_MIN_INTERVAL_MS = 1100;
 
-// Releases sampled per artist to rank their styles.
+// Releases sampled per search to rank their styles.
 const DISCOGS_RELEASES = 25;
 
-// Minimum share of the artist's tagged releases a tag must appear on.
+// Minimum share of the matched tagged releases a tag must appear on.
 const DISCOGS_MIN_SHARE = 0.25;
 
 let discogsLastCall = 0;
@@ -47,6 +47,16 @@ const nameCandidates = (artist: string): string[] => {
   const lead = clean.split(SPLIT_PATTERN)[0].trim();
   return lead && lead !== clean ? [clean, lead] : [clean].filter(Boolean);
 };
+
+// Scraped titles carry label/format suffixes and annotations that no tracklist
+// contains: `Dile – 12" Machete Music`, `Chamaerops pt2 (estratto)`.
+const trackTitle = (title: string): string =>
+  title
+    .split(/\s+[–—]\s+/)[0]
+    .replace(/\s*\([^)]*\)\s*/g, " ")
+    .replace(/\s+(?:feat\.?|ft\.?|featuring|with)\s+.*$/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
 
 let mbLastCall = 0;
 
@@ -99,9 +109,14 @@ const getMusicBrainzGenres = async (artist: string): Promise<string[]> => {
   return [...genres, ...tags];
 };
 
-// Discogs has no genres on the artist entity, so they are aggregated from the
-// artist's releases: `style` is granular ("Free Jazz"), `genre` is broad.
-const getDiscogsGenres = async (artist: string): Promise<string[]> => {
+// Discogs has no genres on the artist or track entity, so they are aggregated
+// from releases: `style` is granular ("Free Jazz"), `genre` is broad.
+// With `track`, the search returns only releases whose tracklist contains it,
+// which gives the genre of that specific song rather than the artist's average.
+const getDiscogsGenres = async (
+  artist: string,
+  track?: string
+): Promise<string[]> => {
   const token = process.env.DISCOGS_TOKEN;
   if (!token) return [];
 
@@ -113,6 +128,7 @@ const getDiscogsGenres = async (artist: string): Promise<string[]> => {
     artist,
     type: "release",
     per_page: String(DISCOGS_RELEASES),
+    ...(track ? { track } : {}),
   });
 
   const res = await fetch(`https://api.discogs.com/database/search?${params}`, {
@@ -137,8 +153,8 @@ const getDiscogsGenres = async (artist: string): Promise<string[]> => {
   }
   if (tagged === 0) return [];
 
-  // The artist search also matches compilations where the artist is only a
-  // guest, so drop tags that appear on just a few of the matched releases.
+  // The search also matches compilations where the artist is only a guest, so
+  // drop tags that appear on just a few of the matched releases.
   return [...counts.entries()]
     .filter(([, n]) => n / tagged >= DISCOGS_MIN_SHARE)
     .sort((a, b) => b[1] - a[1])
@@ -156,31 +172,58 @@ const toResult = (
 
 const NO_GENRES: GenreResult = { raw: [], normalized: [], source: "none" };
 
-// Genres come from the artist, so results are cached per artist for the run.
-const cache = new Map<string, GenreResult>();
+const trackCache = new Map<string, GenreResult>();
+const artistCache = new Map<string, GenreResult>();
 
-export const getArtistGenres = async (artist: string): Promise<GenreResult> => {
+// Artist-level genres: the average of everything the artist released. Cached
+// for the run because it is identical for every one of their tracks.
+const fromArtist = async (candidates: string[]): Promise<GenreResult> => {
+  const key = candidates[0].toLowerCase();
+  const cached = artistCache.get(key);
+  if (cached) return cached;
+
+  let result = NO_GENRES;
+  for (const name of candidates) {
+    // Discogs first: better coverage and accuracy on underground releases.
+    result = toResult(await getDiscogsGenres(name), "discogs-artist");
+    if (result.normalized.length === 0) {
+      result = toResult(await getMusicBrainzGenres(name), "musicbrainz");
+    }
+    if (result.normalized.length > 0) break;
+  }
+
+  artistCache.set(key, result);
+  return result;
+};
+
+// The genre belongs to the song, not to whoever recorded it: an artist can
+// release ambient and dub on the same label. Track level is tried first and the
+// artist is only the fallback, because tracklist data is sparser than
+// release data (measured: 63% track, 78% with the artist fallback).
+export const getTrackGenres = async (
+  artist: string,
+  title: string
+): Promise<GenreResult> => {
   const candidates = nameCandidates(artist);
   if (candidates.length === 0) return NO_GENRES;
 
-  const key = candidates[0].toLowerCase();
-  const cached = cache.get(key);
+  const track = trackTitle(title);
+  const key = `${candidates[0]}|${track}`.toLowerCase();
+  const cached = trackCache.get(key);
   if (cached) return cached;
 
   let result = NO_GENRES;
   try {
     for (const name of candidates) {
-      // Discogs first: better coverage and accuracy on underground releases.
-      result = toResult(await getDiscogsGenres(name), "discogs");
-      if (result.normalized.length === 0) {
-        result = toResult(await getMusicBrainzGenres(name), "musicbrainz");
-      }
+      if (!track) break;
+      result = toResult(await getDiscogsGenres(name, track), "discogs-track");
       if (result.normalized.length > 0) break;
     }
+    if (result.normalized.length === 0) result = await fromArtist(candidates);
   } catch (e: any) {
-    console.error(`  ⚠️  genre error [${artist}]: ${e.message}`);
+    console.error(`  ⚠️  genre error [${artist} — ${title}]: ${e.message}`);
   }
 
-  cache.set(key, result);
+  trackCache.set(key, result);
   return result;
 };

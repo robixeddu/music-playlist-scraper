@@ -53,7 +53,7 @@ A Node.js/TypeScript project that scrapes the **Battiti** radio show on RAI Play
 │   ├── tidalClient.ts        # Search, match, playlist CRUD
 │   ├── similarity.ts         # Jaccard scoring for track matching
 │   ├── genreConfig.ts        # Single source of truth: BLACKLIST, ALIASES, GENRE_FAMILY
-│   ├── musicGenres.ts        # Genre tagging: Discogs → MusicBrainz fallback
+│   ├── musicGenres.ts        # Genre tagging: track → artist, Discogs → MusicBrainz
 │   ├── genres.ts             # Thin wrapper: normalizeGenre + filterGenres
 │   ├── types.ts              # Shared types
 │   ├── config.ts             # Program-aware constants (reads PROGRAM_ID from env)
@@ -161,18 +161,21 @@ Avoid `genre-enrich --reset`: it clears every `genresRaw` and would discard genr
 
 ### Genre tagger (`lib/musicGenres.ts`)
 
-Two free metadata sources, best coverage first:
+**The genre belongs to the song, not to the artist.** The same artist can release ambient and dub on the same label, so the tagger resolves the track first and falls back to the artist only if that fails:
 
-1. **Discogs** — one `database/search` call per artist. Discogs has no genres on the artist entity, so they are aggregated from the artist's releases (`style` is granular, `genre` is broad) and ranked by how many releases carry each tag. Tags appearing on fewer than `DISCOGS_MIN_SHARE` (25%) of the matched releases are dropped: the artist search also matches compilations where the artist is only a guest, which otherwise leaks unrelated styles.
-2. **MusicBrainz** — fallback. Artist search, then `inc=genres+tags` on the match. Curated `genres` first, then folksonomy `tags`. Rate-limited to 1 req/s with retry on 503.
+1. **Discogs, track level** — `database/search?artist=X&track=Y`. The `track` parameter matches against release *tracklists*, so the hits are the releases that actually contain that song.
+2. **Discogs, artist level** — the same search without `track`: the average of everything the artist released. Cached per artist for the run, since it is identical for all their tracks.
+3. **MusicBrainz** — last resort, artist level only. Artist search, then `inc=genres+tags` on the match. Curated `genres` first, then folksonomy `tags`. Rate-limited to 1 req/s with retry on 503.
 
-Tagging is per artist, not per track, and cached per run. Artist strings are tried whole first, then split on `/ & + x feat with con vs` to recover the lead artist from collaborations.
+Discogs has no genres on the artist or track entity, only on releases, where `style` is granular ("Free Jazz") and `genre` is a broad composite ("Funk / Soul"). Tags are ranked by how many matched releases carry them; those on fewer than `DISCOGS_MIN_SHARE` (25%) are dropped, because the search also matches compilations where the artist is only a guest and those leak unrelated styles.
 
-Measured coverage on a fixed 50-artist sample: **82%** (Discogs 41, MusicBrainz 0). Misses are mostly non-artists: festival names, ensemble descriptions, pseudonyms.
+Artist strings are tried whole first, then split on `/ & + x feat with con vs` to recover the lead artist. Titles are stripped of the label/format suffix the scraper collects (`Dile – 12" Machete Music` → `Dile`) and of parentheticals, since no tracklist contains them.
+
+Measured on a fixed 40-track sample: **63% resolved at track level, 78% including the artist fallback**. Misses are almost entirely non-songs — festival listings, instrument credits parsed as tracks. Not comparable with the earlier 82% figure, which was measured on a 50-*artist* sample.
 
 Requires `DISCOGS_TOKEN` in `.env` — a free personal access token from Discogs → Settings → Developers. Optional `MUSICBRAINZ_USER_AGENT` to add a contact URL.
 
-A full re-tag of ~4400 artists takes roughly 1.5-3 hours because of the rate limits; incremental runs are seconds.
+Rate limits dominate the runtime: 1 Discogs call per unique track, 2 when the artist fallback fires. A full re-tag of the whole catalogue is a multi-hour job; incremental runs over new episodes are quick.
 
 ### Genre configuration (`lib/genreConfig.ts`)
 

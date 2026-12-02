@@ -81,6 +81,9 @@ export const ALIASES: Record<string, string> = {
   "trap":                 "hip-hop",
   "grime":                "hip-hop",
   "instrumental hip-hop": "hip-hop",
+  "conscious":            "hip-hop",
+  "gangsta":              "hip-hop",
+  "pop rap":              "hip-hop",
 
   // Pop
   "synth pop":        "pop",
@@ -146,6 +149,8 @@ export const ALIASES: Record<string, string> = {
 
   // Punk
   "proto-punk": "punk",
+  "pop punk":   "punk",
+  "pop-punk":   "punk",
 
   // Post-punk
   "post punk":    "post-punk",
@@ -235,7 +240,9 @@ export const ALIASES: Record<string, string> = {
   // Classica
   "classical":              "classica",
   "contemporary classical": "classica",
-  "modern classical":       "classica",
+  // Discogs applies "Modern Classical" to ambient records (Gigi Masin et al.),
+  // which otherwise drags them into the classical playlist.
+  "modern classical":       "ambient",
   "classical music":        "classica",
   "chamber music":          "classica",
   "orchestral":             "classica",
@@ -375,6 +382,7 @@ export const ALIASES: Record<string, string> = {
   "drum n bass":   "electronic",
   "dubstep":       "electronic",
   "broken beat":   "electronic",
+  "chillwave":     "electronic",
 
   // Experimental
   "avant-garde":      "experimental",
@@ -406,6 +414,9 @@ export const ALIASES: Record<string, string> = {
   // Discogs styles
   "progressive house":   "house",
   "euro house":          "house",
+  "psy-trance":          "trance",
+  "psytrance":           "trance",
+  "progressive trance":  "trance",
   "balearic":            "downtempo",
   "edm":                 "electronic",
   "vaporwave":           "electronic",
