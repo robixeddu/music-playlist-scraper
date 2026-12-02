@@ -12,7 +12,7 @@ import {
   getKnownEpisodeUrls,
 } from "../lib/aggregation.js";
 import { BATTITI_URL, SKIPPED_COUNT_LIMIT, MISSING_TRACKS_FILE, PROGRAM_ID } from "../lib/config.js";
-import { getArtistGenres } from "../lib/claudeGenres.js";
+import { getArtistGenres } from "../lib/musicGenres.js";
 import { getAccessToken } from "../lib/tidalAuth.js";
 import {
   findTidalMatch,
@@ -88,11 +88,10 @@ const fullSync = async () => {
 
     // Genre (per track — no cache, title matters)
     try {
-      const genreResult = await getArtistGenres(track.artist, track.title);
+      const genreResult = await getArtistGenres(track.artist);
       track.genresRaw = genreResult.raw;
       if (genreResult.raw.length) {
-        const src = genreResult.source === "brave" ? " [brave]" : "";
-        console.log(`  🏷️  ${genreResult.normalized.join(", ")}${src}`);
+        console.log(`  🏷️  ${genreResult.normalized.join(", ")} [${genreResult.source}]`);
       }
     } catch (e: any) {
       track.genresRaw = [];

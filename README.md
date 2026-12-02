@@ -25,7 +25,7 @@ A Node.js/TypeScript project that scrapes the **Battiti** radio show on RAI Play
 |---|---|
 | Language | TypeScript (ES Modules) |
 | Runtime | Node.js 20+ |
-| Libraries | `cheerio` (HTML parsing), `dotenv`, `@anthropic-ai/sdk` |
+| Libraries | `cheerio` (HTML parsing), `dotenv` |
 | HTTP | Native `fetch` |
 | TIDAL Auth | OAuth 2.1 PKCE |
 | Genre AI | Anthropic Claude Haiku |
@@ -37,7 +37,8 @@ A Node.js/TypeScript project that scrapes the **Battiti** radio show on RAI Play
 │   ├── full-sync.ts                    # Phase 1: scrape + tag + match → tracks.json + staging playlist
 │   ├── genre-playlist.ts               # Phase 2 (propagate): distribute tracks.json → global + genre playlists
 │   ├── ingest.ts                       # Scrape only (no TIDAL)
-│   ├── genre-enrich.ts                 # Backfill genres via Claude on all tracks
+│   ├── genre-enrich.ts                 # Backfill genres for tracks that have none
+│   ├── renormalize-genres.ts           # Re-apply genreConfig to stored tags (no API calls)
 │   ├── catalog-enrich.ts               # Backfill TIDAL IDs for genre-tagged tracks
 │   ├── reconcile-global-playlist.ts    # One-shot: rebuild global playlist from tracks.json (removes stale IDs)
 │   ├── dedup-global-playlist.ts        # Deduplicate global playlist
@@ -52,7 +53,7 @@ A Node.js/TypeScript project that scrapes the **Battiti** radio show on RAI Play
 │   ├── tidalClient.ts        # Search, match, playlist CRUD
 │   ├── similarity.ts         # Jaccard scoring for track matching
 │   ├── genreConfig.ts        # Single source of truth: BLACKLIST, ALIASES, GENRE_FAMILY
-│   ├── claudeGenres.ts       # Genre tagging: Haiku → Brave Search + Haiku fallback
+│   ├── musicGenres.ts        # Genre tagging: Discogs → MusicBrainz fallback
 │   ├── genres.ts             # Thin wrapper: normalizeGenre + filterGenres
 │   ├── types.ts              # Shared types
 │   ├── config.ts             # Program-aware constants (reads PROGRAM_ID from env)
@@ -95,8 +96,7 @@ TIDAL_CLIENT_ID="your_client_id"
 TIDAL_CLIENT_SECRET="your_client_secret"
 TIDAL_COUNTRY_CODE="IT"
 
-ANTHROPIC_API_KEY="your_anthropic_key"
-BRAVE_SEARCH_API_KEY="your_brave_key"   # Brave Search API — fallback genre lookup
+DISCOGS_TOKEN="your_discogs_token"      # Discogs personal access token — genre lookup
 ```
 
 ### 4. First run (TIDAL auth)
@@ -117,7 +117,7 @@ On first run, the terminal prints a TIDAL OAuth URL. Open it in the browser, aut
 npm start
 ```
 
-Scrapes new episodes, tags genres via Claude, finds TIDAL matches, writes results to `tracks.json` and `missing_tracks.txt`, and creates a staging playlist `battiti-YYYY-MM-DD` on TIDAL for review.
+Scrapes new episodes, tags genres via Discogs/MusicBrainz, finds TIDAL matches, writes results to `tracks.json` and `missing_tracks.txt`, and creates a staging playlist `battiti-YYYY-MM-DD` on TIDAL for review.
 
 **Review:** open the staging playlist on TIDAL, edit `tracks.json` / `missing_tracks.txt` if needed.
 
@@ -138,7 +138,7 @@ npm run scrape
 ### Backfill tools (for historical data)
 
 ```bash
-npm run genre-enrich       # Tag genres for all tracks in tracks.json (via Claude)
+npm run genre-enrich       # Tag genres for tracks in tracks.json that have none
 npm run catalog-enrich     # Find TIDAL IDs for genre-tagged tracks
 npm run propagate          # Redistribute all tracks from tracks.json into global + genre playlists
 ```
@@ -149,26 +149,36 @@ npm run propagate          # Redistribute all tracks from tracks.json into globa
 npm run dedup-global-playlist        # Dedup global BATTITI
 npm run dedup-genres                 # Dedup all genre playlists
 npm run reconcile-global-playlist    # Rebuild global playlist from tracks.json, removing stale IDs
+npm run renormalize-genres           # Dry run: re-apply genreConfig to stored tags
+npm run renormalize-genres -- --apply
 ```
+
+`genre-enrich` normalizes tags only at tagging time, so tags stored before an alias existed keep their raw form and show grey in the web UI even though an alias now exists. `renormalize-genres` re-applies the current BLACKLIST/ALIASES to `tracks.json` with no API calls, and is idempotent. Run it after every `genreConfig.ts` edit. Note that it can move tracks between genre playlists on the next `npm run propagate`.
+
+Avoid `genre-enrich --reset`: it clears every `genresRaw` and would discard genres corrected by hand.
 
 ## Genre System
 
-### Genre tagger (`lib/claudeGenres.ts`)
+### Genre tagger (`lib/musicGenres.ts`)
 
-Two-step pipeline per track, cheapest path first:
+Two free metadata sources, best coverage first:
 
-1. **Claude Haiku** — classifies from memory (artist + title). Returns `[]` when uncertain: unknown artist, foreign-language title with no clear genre signal, or only a geographic/cultural inference. Wrong is worse than empty.
-2. **Brave Search + Haiku** — fallback when Haiku returns `[]`. Searches `"artist title genre"` via Brave Search API (free tier: 1000 req/month), passes top-5 snippets to Haiku for extraction.
+1. **Discogs** — one `database/search` call per artist. Discogs has no genres on the artist entity, so they are aggregated from the artist's releases (`style` is granular, `genre` is broad) and ranked by how many releases carry each tag. Tags appearing on fewer than `DISCOGS_MIN_SHARE` (25%) of the matched releases are dropped: the artist search also matches compilations where the artist is only a guest, which otherwise leaks unrelated styles.
+2. **MusicBrainz** — fallback. Artist search, then `inc=genres+tags` on the match. Curated `genres` first, then folksonomy `tags`. Rate-limited to 1 req/s with retry on 503.
 
-Each track is tagged individually — no per-artist cache — so the title influences every call and Brave can fire per-track. The log shows `[brave]` when the fallback is used.
+Tagging is per artist, not per track, and cached per run. Artist strings are tried whole first, then split on `/ & + x feat with con vs` to recover the lead artist from collaborations.
 
-`APPROVED_GENRES` is derived automatically from `GENRE_FAMILY` keys — no manual list to maintain.
+Measured coverage on a fixed 50-artist sample: **82%** (Discogs 41, MusicBrainz 0). Misses are mostly non-artists: festival names, ensemble descriptions, pseudonyms.
 
-Requires `BRAVE_SEARCH_API_KEY` in `.env` (local only — not needed on Vercel).
+Requires `DISCOGS_TOKEN` in `.env` — a free personal access token from Discogs → Settings → Developers. Optional `MUSICBRAINZ_USER_AGENT` to add a contact URL.
+
+A full re-tag of ~4400 artists takes roughly 1.5-3 hours because of the rate limits; incremental runs are seconds.
 
 ### Genre configuration (`lib/genreConfig.ts`)
 
 Single source of truth for the entire genre system. Edit only here — `lib/genres.ts`, `web/lib/genres.ts`, and `web/lib/genreFamily.ts` are thin wrappers that import from it.
+
+`web/lib/genreConfig.ts` is the one exception: it is a **manual copy**, because Next.js cannot bundle files outside the `web/` project root. Every edit must be propagated there or the website will normalize genres differently from the scraper.
 
 - **BLACKLIST**: geographic tags (country names, cities, nationalities, pan-regional terms), instruments, roles, junk tags. Rule: **any geographic name goes in the blacklist**.
 - **ALIASES**: maps raw/variant tags → canonical names (e.g. `free jazz` → `jazz`, `darkwave` → `new wave`, `tribal` → `world`). Rule: **any variant of an existing genre goes in aliases**.
@@ -180,7 +190,11 @@ Key canonical values: `jazz`, `blues`, `soul`, `electronic`, `ambient`, `drone`,
 
 `no-genre` is assigned via `genre-enrich.ts --mark-empty` after all other enrichment passes are done. Every track that still has no genre gets `["no-genre"]`, which maps to a dedicated `BATTITI-no-genre` TIDAL playlist.
 
-**Adding a new genre:** edit only `lib/genreConfig.ts` — add the alias in `ALIASES` and/or a new canonical entry in `GENRE_FAMILY`. Everything else updates automatically.
+**Adding a new genre:**
+
+1. Edit `lib/genreConfig.ts` — add the alias in `ALIASES` and/or a new canonical entry in `GENRE_FAMILY`.
+2. Propagate the copy: `cp lib/genreConfig.ts web/lib/genreConfig.ts`, then restore its two header lines. `diff` of the two files is the consistency check.
+3. Run `npm run renormalize-genres` to see what the change does to stored tags, then `-- --apply` to write it.
 
 ### Auto-playlist creation
 

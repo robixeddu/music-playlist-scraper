@@ -1,7 +1,7 @@
 import "dotenv/config";
 import fsPromises from "fs/promises";
 import { TRACKS_FILE } from "../lib/config.js";
-import { getArtistGenres, type GenreResult } from "../lib/claudeGenres.js";
+import { getArtistGenres, type GenreResult } from "../lib/musicGenres.js";
 import { filterGenres } from "../lib/genres.js";
 import { EpisodeAggregated, BaseTrack } from "../lib/types.js";
 
@@ -47,7 +47,7 @@ const genreEnrich = async () => {
     return;
   }
 
-  console.log(`\n🤖 tagging ${toTag.length} tracks (Haiku → Brave fallback)...\n`);
+  console.log(`\n🏷️  tagging ${toTag.length} tracks (Discogs → MusicBrainz fallback)...\n`);
 
   const cache = new Map<string, GenreResult>();
   let found = 0;
@@ -59,11 +59,10 @@ const genreEnrich = async () => {
     process.stdout.write(`[${i + 1}/${toTag.length}] ${displayName} — ${title} → `);
 
     try {
-      const result = await getArtistGenres(displayName, title);
+      const result = await getArtistGenres(displayName);
       cache.set(key, result);
       if (result.normalized.length > 0) {
-        const src = result.source === "brave" ? " [brave]" : "";
-        console.log(`${result.normalized.join(", ")}${src}`);
+        console.log(`${result.normalized.join(", ")} [${result.source}]`);
         found++;
       } else {
         console.log("(no tags)");

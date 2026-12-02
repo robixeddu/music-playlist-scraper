@@ -54,11 +54,14 @@ export const BLACKLIST = new Set([
   "guitar", "trumpet", "saxophone", "sitar", "piano", "drums", "bass",
   "violin", "cello", "flute", "keyboards", "organ", "synthesizer", "synth",
   "percussion", "harp", "clarinet", "trombone", "tuba", "oboe",
+  "acoustic guitar", "gyil",
   // Roles / non-genre descriptors
   "composer", "seen live", "favorites", "my favorites", "favourite",
-  "awesome", "beautiful", "amazing", "classic", "all",
+  "awesome", "beautiful", "amazing", "classic", "all", "contemporary",
   // Numeric / junk tags
   "11", "the flourishing zoo", "try", "60s",
+  // Discogs non-genre labels and metadata noise
+  "non-music", "children's", "astral", "2008 universal fire victim",
   // Overly specific / non-genre
   "british invasion", "deconstructed club", "epic collage", "sound collage", "radio nova",
   "radio nova tunes", "radio nova 100", "radio nova 100 fm", "radio nova 100fm", "radio nova 100.0",
@@ -130,9 +133,13 @@ export const ALIASES: Record<string, string> = {
   "improvisation":      "jazz",
   "jazz-core":          "jazz",
   "jazz core":          "jazz",
+  "progressive jazz":     "jazz",
+  "progressive jazz fusion":"jazz",
+  "latin jazz":         "jazz",
+  "modal":              "jazz",
 
   // Funk
-  "free-funk":       "funk",
+  "free-funk":      "funk",
   "psychedelic funk":"funk",
 
   // Punk
@@ -188,6 +195,7 @@ export const ALIASES: Record<string, string> = {
   "experimental rock":"rock",
   "surf rock":         "rock",
   "surf":              "rock",
+  "prog rock":         "rock",
 
   // Psychedelic
   "neo-psychedelia": "psychedelic",
@@ -232,6 +240,7 @@ export const ALIASES: Record<string, string> = {
   "neoclassical":           "classica",
   "minimalism":             "classica",
   "minimalist":             "classica",
+  "choral":                 "classica",
   "post-minimalism":        "classica",
   "post minimalism":        "classica",
   "baroque":                "classica",
@@ -239,6 +248,7 @@ export const ALIASES: Record<string, string> = {
   // R&B
   "rnb":              "r&b",
   "rhythm and blues": "r&b",
+  "rnb/swing":        "r&b",
 
   // Folk
   "avant-folk":       "folk",
@@ -256,13 +266,18 @@ export const ALIASES: Record<string, string> = {
   "folktronica":      "folk",
   "punjabi":          "folk",
   "devotional folk":  "folk",
+  "contemporary folk": "folk",
+  "folk rock":        "folk",
 
   // Reggae
   "dancehall":    "reggae",
   "roots reggae": "reggae",
   "rootes":       "reggae",
   "rocksteady":   "reggae",
-  "dub reggae":   "reggae",
+
+  // Dub
+  "balkan dub": "dub",
+  "dub reggae": "dub",
 
   // Blues
   "delta blues":    "blues",
@@ -283,6 +298,7 @@ export const ALIASES: Record<string, string> = {
   "doo wop":       "soul",
   "doo-wop":       "soul",
   "gospel":        "soul",
+  "spirituals":    "soul",
   "soul jazz":     "soul",
   "soul-jazz":     "soul",
   "soul funk":     "soul",
@@ -329,6 +345,11 @@ export const ALIASES: Record<string, string> = {
   "traditional": "world",
   "brass band":  "world",
   "benga":       "world",
+  // Regional traditions: the broad "world" bucket, like raï/rebetiko above.
+  "hindustani":        "world",
+  "andean music":      "world",
+  "korean court music":"world",
+  "catalan music":     "world",
 
   // Electronic
   "electronica":    "electronic",
@@ -346,21 +367,26 @@ export const ALIASES: Record<string, string> = {
   "bass-music":     "electronic",
   "footwork":       "electronic",
   "jungle":         "electronic",
-  "wonky":          "electronic",
-  "wonky beats":    "electronic",
-  "wonky-beats":    "electronic",
+  "wonky":         "electronic",
+  "wonky beats":   "electronic",
+  "wonky-beats":   "electronic",
+  "drum n bass":   "electronic",
+  "dubstep":       "electronic",
+  "broken beat":   "electronic",
 
   // Experimental
-  "avant-garde":  "experimental",
-  "avantgarde":   "experimental",
-  "spoken word":  "experimental",
-  "spoken-word":  "experimental",
-  "poetry":       "experimental",
-  "vocal":        "experimental",
-  "field recordings":"experimental",
-  "field recording": "experimental",
-  "musique concrète":"experimental",
-  "musique concrete":"experimental",
+  "avant-garde":      "experimental",
+  "avantgarde":       "experimental",
+  "abstract":         "experimental",
+  "sound art":        "experimental",
+  "spoken word":      "experimental",
+  "spoken-word":      "experimental",
+  "poetry":           "experimental",
+  "vocal":            "experimental",
+  "field recordings": "experimental",
+  "field recording":  "experimental",
+  "musique concrète": "experimental",
+  "musique concrete": "experimental",
 
   // Soundtrack
   "ost":        "soundtrack",
@@ -368,6 +394,24 @@ export const ALIASES: Record<string, string> = {
   "film music": "soundtrack",
   "score":      "soundtrack",
   "bollywood":   "soundtrack",
+
+  // Discogs composite genre labels (fixed set returned by their API)
+  "funk / soul":           "funk",
+  "folk, world, & country": "folk",
+  "stage & screen":        "soundtrack",
+  "brass & military":      "world",
+
+  // Discogs styles
+  "progressive house":   "house",
+  "euro house":          "house",
+  "balearic":            "downtempo",
+  "edm":                 "electronic",
+  "vaporwave":           "electronic",
+  "trip hop":            "trip-hop",
+  "acoustic chicago blues": "blues",
+  "boogaloo":            "pop",
+  "yé-yé":               "pop",
+  "chanson française":   "pop",
 
   // Formatting fixes
   "lo fi": "lo-fi",
